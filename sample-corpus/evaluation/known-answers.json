@@ -1,0 +1,41 @@
+{
+  "collection": "Lake Meridian Water Study",
+  "notes": "Known answers and conflicts for the fictional sample corpus. Matched text is not treated as verified information.",
+  "queries": [
+    {
+      "id": "lead-city",
+      "query": "90th percentile lead concentration",
+      "must_include": ["4.2 parts per billion"]
+    },
+    {
+      "id": "sites",
+      "query": "how many monitoring sites",
+      "must_include": ["12 monitoring sites"]
+    },
+    {
+      "id": "turbidity",
+      "query": "finished-water turbidity",
+      "must_include": ["0.18 NTU"]
+    }
+  ],
+  "supported_claim": {
+    "text": "The 90th percentile lead concentration at customer taps was 4.2 parts per billion.",
+    "label": "source-supported"
+  },
+  "unsupported_claim": {
+    "text": "Lake Meridian water is certified organic and approved for unrestricted swimming.",
+    "label": "unsupported"
+  },
+  "conflicts": [
+    {
+      "id": "lead-figures",
+      "topic": "lead concentration",
+      "passages": ["4.2 parts per billion", "9.7 parts per billion"]
+    },
+    {
+      "id": "filtration-upgrade",
+      "topic": "filtration upgrade",
+      "passages": ["March 2024", "November 2024"]
+    }
+  ]
+}
