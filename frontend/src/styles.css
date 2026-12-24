@@ -229,12 +229,46 @@ button:disabled {
   max-width: 560px;
 }
 
+.search-form {
+  display: grid;
+  grid-template-columns: 1fr 160px auto;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.hit {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.hit header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.hit p {
+  font-family: "Source Serif 4", Georgia, serif;
+  line-height: 1.55;
+}
+
+mark {
+  background: var(--mark);
+  color: var(--ink);
+  padding: 0 2px;
+}
+
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: 1fr;
   }
 
-  .workspace-head {
+  .workspace-head,
+  .search-form {
     flex-direction: column;
+    grid-template-columns: 1fr;
   }
 }

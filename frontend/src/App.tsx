@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import type { Collection, DocumentText, Health, ResearchDocument } from "./types";
+import type { Collection, DocumentText, Health, ResearchDocument, SearchHit } from "./types";
 
-type View = "desk" | "inspect";
+type View = "desk" | "inspect" | "search";
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -15,6 +15,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [query, setQuery] = useState("90th percentile lead concentration");
+  const [mode, setMode] = useState("hybrid");
+  const [hits, setHits] = useState<SearchHit[]>([]);
 
   const active = useMemo(
     () => collections.find((item) => item.id === activeId) ?? null,
@@ -88,6 +91,22 @@ export default function App() {
     const text = await api.documentText(id);
     setSelectedDoc(text);
     setView("inspect");
+  }
+
+  async function onSearch(event: FormEvent) {
+    event.preventDefault();
+    if (!query.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.search(query.trim(), activeId, mode);
+      setHits(result.hits);
+      setView("search");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Search failed.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -179,6 +198,9 @@ export default function App() {
               >
                 Text inspection
               </button>
+              <button className={view === "search" ? "active" : ""} onClick={() => setView("search")}>
+                Search
+              </button>
             </div>
 
             {view === "desk" ? (
@@ -222,6 +244,40 @@ export default function App() {
                     <pre>{page.text || "No text extracted from this page."}</pre>
                   </article>
                 ))}
+              </section>
+            ) : view === "search" ? (
+              <section className="search-panel">
+                <form className="search-form" onSubmit={onSearch}>
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search uploaded documents"
+                  />
+                  <select value={mode} onChange={(event) => setMode(event.target.value)}>
+                    <option value="hybrid">Hybrid</option>
+                    <option value="lexical">Lexical</option>
+                    <option value="embedding">Embedding</option>
+                  </select>
+                  <button type="submit" disabled={busy}>
+                    Search
+                  </button>
+                </form>
+                {hits.length === 0 ? (
+                  <p className="empty">Search a collection to retrieve passages with highlighted terms.</p>
+                ) : (
+                  hits.map((hit) => (
+                    <article key={`${hit.chunk_id}-${hit.path}`} className="hit">
+                      <header>
+                        <strong>{hit.document_title}</strong>
+                        <span>
+                          {hit.filename} · page {hit.page_number ?? "—"} · {hit.path} · score {hit.score}
+                        </span>
+                      </header>
+                      <p dangerouslySetInnerHTML={{ __html: hit.highlighted }} />
+                      <button onClick={() => openDocument(hit.document_id)}>Open source</button>
+                    </article>
+                  ))
+                )}
               </section>
             ) : (
               <p className="empty">Select a document to inspect its extracted text.</p>

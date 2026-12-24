@@ -9,6 +9,7 @@ from app.config import settings
 from app.db import get_conn, row_to_dict
 from app.parsers import ParseError, parse_file, validate_upload
 from app.parsers.base import assemble_pages
+from app.search.embeddings import embed_missing_chunks
 from app.timeutil import utc_now
 
 
@@ -94,4 +95,7 @@ def ingest_document(collection_id: int, filename: str, source_path: Path) -> dic
                 ),
             )
         row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
-        return row_to_dict(row) or {}
+        payload = row_to_dict(row) or {}
+    if chunks:
+        embed_missing_chunks(collection_id)
+    return payload

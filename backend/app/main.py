@@ -20,7 +20,9 @@ from app.config import settings
 from app.db import init_db
 from app.ingest import ingest_document
 from app.parsers import ParseError
-from app.schemas import CollectionCreate, CollectionUpdate
+from app.schemas import CollectionCreate, CollectionUpdate, SearchRequest
+from app.search.embeddings import embed_missing_chunks, embedding_status
+from app.search.engine import search_collection
 
 
 @asynccontextmanager
@@ -52,7 +54,19 @@ def health() -> dict:
         "paid_llm_required": False,
         "local_generation_enabled": settings.local_generation_enabled,
         "embedding_backend": settings.embedding_backend,
+        "embedding_ready": embedding_status()["ready"],
+        "embedding_status": embedding_status(),
     }
+
+
+@app.post("/api/search")
+def api_search(payload: SearchRequest) -> dict:
+    if payload.collection_id is not None and get_collection(payload.collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    if payload.mode not in {"lexical", "embedding", "hybrid"}:
+        raise HTTPException(status_code=400, detail="mode must be lexical, embedding, or hybrid.")
+    embed_missing_chunks(payload.collection_id)
+    return search_collection(payload.query, payload.collection_id, payload.mode, payload.limit)
 
 
 @app.get("/api/collections")
