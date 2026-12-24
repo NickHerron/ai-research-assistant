@@ -261,6 +261,31 @@ mark {
   padding: 0 2px;
 }
 
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.claim-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+}
+
+.claim-table th,
+.claim-table td {
+  border: 1px solid var(--rule);
+  padding: 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.claim-table td:first-child {
+  font-family: "Source Serif 4", Georgia, serif;
+}
+
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: 1fr;

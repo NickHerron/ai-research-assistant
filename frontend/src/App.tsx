@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import type { Collection, DocumentText, Health, ResearchDocument, SearchHit } from "./types";
+import type { Claim, Collection, DocumentText, Health, ResearchDocument, SearchHit } from "./types";
 
-type View = "desk" | "inspect" | "search";
+type View = "desk" | "inspect" | "search" | "claims";
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -18,6 +18,7 @@ export default function App() {
   const [query, setQuery] = useState("90th percentile lead concentration");
   const [mode, setMode] = useState("hybrid");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [claims, setClaims] = useState<Claim[]>([]);
 
   const active = useMemo(
     () => collections.find((item) => item.id === activeId) ?? null,
@@ -91,6 +92,21 @@ export default function App() {
     const text = await api.documentText(id);
     setSelectedDoc(text);
     setView("inspect");
+  }
+
+  async function loadClaims(extract = false) {
+    if (!activeId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const rows = extract ? await api.extractClaims(activeId) : await api.claims(activeId);
+      setClaims(rows);
+      setView("claims");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load claims.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onSearch(event: FormEvent) {
@@ -201,6 +217,9 @@ export default function App() {
               <button className={view === "search" ? "active" : ""} onClick={() => setView("search")}>
                 Search
               </button>
+              <button className={view === "claims" ? "active" : ""} onClick={() => loadClaims(false)}>
+                Claims
+              </button>
             </div>
 
             {view === "desk" ? (
@@ -244,6 +263,43 @@ export default function App() {
                     <pre>{page.text || "No text extracted from this page."}</pre>
                   </article>
                 ))}
+              </section>
+            ) : view === "claims" ? (
+              <section>
+                <div className="toolbar">
+                  <button onClick={() => loadClaims(true)} disabled={busy}>
+                    Extract claims from sources
+                  </button>
+                  <p>Each extracted claim stores the document, page, and character span it came from.</p>
+                </div>
+                {claims.length === 0 ? (
+                  <p className="empty">Extract claims to build a source-linked table.</p>
+                ) : (
+                  <table className="claim-table">
+                    <thead>
+                      <tr>
+                        <th>Claim</th>
+                        <th>Source</th>
+                        <th>Span</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {claims.map((claim) => (
+                        <tr key={claim.id}>
+                          <td>{claim.text}</td>
+                          <td>
+                            {claim.evidence[0]?.filename ?? "—"}
+                            <br />
+                            page {claim.page_number ?? "—"}
+                          </td>
+                          <td>
+                            {claim.char_start ?? "—"}–{claim.char_end ?? "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </section>
             ) : view === "search" ? (
               <section className="search-panel">

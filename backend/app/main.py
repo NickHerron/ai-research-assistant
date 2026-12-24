@@ -21,6 +21,7 @@ from app.db import init_db
 from app.ingest import ingest_document
 from app.parsers import ParseError
 from app.schemas import CollectionCreate, CollectionUpdate, SearchRequest
+from app.research.claims import extract_collection_claims, list_claims
 from app.search.embeddings import embed_missing_chunks, embedding_status
 from app.search.engine import search_collection
 
@@ -161,3 +162,17 @@ def api_delete_document(document_id: int) -> dict:
     if not delete_document(document_id):
         raise HTTPException(status_code=404, detail="Document not found.")
     return {"deleted": True}
+
+
+@app.get("/api/collections/{collection_id}/claims")
+def api_list_claims(collection_id: int) -> list[dict]:
+    if get_collection(collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return list_claims(collection_id)
+
+
+@app.post("/api/collections/{collection_id}/claims/extract")
+def api_extract_claims(collection_id: int) -> list[dict]:
+    if get_collection(collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return extract_collection_claims(collection_id)
