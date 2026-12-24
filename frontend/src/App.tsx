@@ -20,6 +20,17 @@ function LabelBadge({ label }: { label: Claim["label"] }) {
   return <span className={`label label-${label.replace(" ", "-")}`}>{label}</span>;
 }
 
+function visibleClaims(rows: Claim[]): Claim[] {
+  const visible = rows.filter((claim) => claim.origin === "extracted" || claim.origin === "user-check");
+  const seen = new Set<string>();
+  return visible.filter((claim) => {
+    const key = `${claim.document_id ?? "none"}:${claim.text}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [collections, setCollections] = useState<Collection[]>([]);
@@ -135,16 +146,7 @@ export default function App() {
     setError(null);
     try {
       const rows = extract ? await api.extractClaims(activeId) : await api.claims(activeId);
-      const visible = rows.filter((claim) => claim.origin === "extracted" || claim.origin === "user-check");
-      const seen = new Set<string>();
-      setClaims(
-        visible.filter((claim) => {
-          const key = `${claim.document_id ?? "none"}:${claim.text}`;
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        }),
-      );
+      setClaims(visibleClaims(rows));
       setView("claims");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load claims.");
@@ -160,7 +162,7 @@ export default function App() {
     setError(null);
     try {
       const checked = await api.checkClaim(activeId, claimDraft.trim());
-      setClaims(await api.claims(activeId));
+      setClaims(visibleClaims(await api.claims(activeId)));
       setDrawer({ title: checked.text, label: checked.label, evidence: checked.evidence });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check claim.");
@@ -426,6 +428,7 @@ export default function App() {
                 {claims.length === 0 ? (
                   <p className="empty">Extract claims to build a source-linked table.</p>
                 ) : (
+                  <div className="table-scroll">
                   <table className="claim-table">
                     <thead>
                       <tr>
@@ -438,26 +441,27 @@ export default function App() {
                     <tbody>
                       {claims.map((claim) => (
                         <tr key={claim.id}>
-                          <td>
+                          <td data-label="Claim">
                             <button className="linkish" onClick={() => openEvidence(claim)}>
                               {claim.text}
                             </button>
                           </td>
-                          <td>
+                          <td data-label="Label">
                             <LabelBadge label={claim.label} />
                           </td>
-                          <td>
+                          <td data-label="Source">
                             {claim.evidence[0]?.filename ?? "No supporting passage"}
                             <br />
                             page {claim.page_number ?? "—"}
                           </td>
-                          <td>
+                          <td data-label="Span">
                             {claim.char_start ?? "—"}–{claim.char_end ?? "—"}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </section>
             ) : null}
@@ -583,6 +587,7 @@ export default function App() {
                     <p>
                       {evaluation.passed}/{evaluation.total} checks passed. {evaluation.note}
                     </p>
+                    <div className="table-scroll">
                     <table className="claim-table">
                       <thead>
                         <tr>
@@ -594,13 +599,14 @@ export default function App() {
                       <tbody>
                         {evaluation.results.map((item) => (
                           <tr key={item.id}>
-                            <td>{item.id}</td>
-                            <td>{item.kind}</td>
-                            <td>{item.passed ? "pass" : `fail: ${item.detail}`}</td>
+                            <td data-label="Check">{item.id}</td>
+                            <td data-label="Kind">{item.kind}</td>
+                            <td data-label="Result">{item.passed ? "pass" : `fail: ${item.detail}`}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </>
                 ) : (
                   <p className="empty">Run the fixed-corpus evaluation to check known answers and conflicts.</p>
@@ -613,6 +619,7 @@ export default function App() {
                 {sources.length === 0 ? (
                   <p className="empty">Sources appear after documents are imported.</p>
                 ) : (
+                  <div className="table-scroll">
                   <table className="claim-table">
                     <thead>
                       <tr>
@@ -625,14 +632,15 @@ export default function App() {
                     <tbody>
                       {sources.map((source) => (
                         <tr key={source.id}>
-                          <td>{source.citation_key}</td>
-                          <td>{source.title}</td>
-                          <td>{source.year}</td>
-                          <td>{source.notes}</td>
+                          <td data-label="Key">{source.citation_key}</td>
+                          <td data-label="Title">{source.title}</td>
+                          <td data-label="Year">{source.year}</td>
+                          <td data-label="Notes">{source.notes}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </section>
             ) : null}

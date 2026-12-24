@@ -149,6 +149,10 @@ These screenshots are from the running local application with the sample corpus 
 
 ![Fixed-corpus evaluation](screenshots/08-evaluation.png)
 
+![Narrow collection desk](screenshots/09-narrow-desk.png)
+
+![Narrow claim cards](screenshots/10-narrow-claims.png)
+
 ## Limitations
 
 - Scanned PDFs without a text layer are stored and flagged. Local OCR is not included.

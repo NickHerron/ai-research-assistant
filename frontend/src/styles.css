@@ -279,12 +279,17 @@ mark {
   margin-bottom: 14px;
 }
 
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .claim-table {
   width: 100%;
+  min-width: 36rem;
   border-collapse: collapse;
   background: var(--panel);
-  display: block;
-  overflow-x: auto;
 }
 
 .claim-table th,
@@ -293,6 +298,11 @@ mark {
   padding: 10px;
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.claim-table th {
+  white-space: nowrap;
 }
 
 .claim-table td:first-child {
@@ -306,6 +316,7 @@ mark {
   font-size: 0.78rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .label-source-supported {
@@ -371,5 +382,63 @@ mark {
   .workspace select {
     min-width: 0;
     width: 100%;
+  }
+
+  .workspace {
+    padding: 18px 16px 36px;
+  }
+
+  .shell.with-drawer .claim-table {
+    min-width: 36rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .claim-table,
+  .claim-table tbody,
+  .claim-table tr,
+  .claim-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .claim-table,
+  .shell.with-drawer .claim-table {
+    min-width: 0;
+    background: transparent;
+  }
+
+  .claim-table thead {
+    display: none;
+  }
+
+  .claim-table tr {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    margin-bottom: 10px;
+  }
+
+  .claim-table td {
+    border: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .claim-table td:last-child {
+    border-bottom: 0;
+  }
+
+  .claim-table td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-family: "Source Sans 3", "Segoe UI", sans-serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 }
