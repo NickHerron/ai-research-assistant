@@ -502,8 +502,35 @@ export default function App() {
                 </form>
                 <p className="empty">
                   Default summaries copy retrieved sentences. They do not rewrite unsupported claims
-                  into confident prose.
+                  into confident prose. Local generation is{" "}
+                  {health?.local_generation_enabled ? "enabled" : "disabled"}.
                 </p>
+                {health?.local_generation_enabled ? (
+                  <button
+                    disabled={busy}
+                    onClick={async () => {
+                      if (!activeId) return;
+                      setBusy(true);
+                      try {
+                        const result = await api.summarize(activeId, query.trim(), "local-generation");
+                        setSummary(result);
+                        if (result.items[0]) {
+                          setDrawer({
+                            title: result.items[0].text,
+                            label: result.items[0].label,
+                            evidence: result.items[0].evidence,
+                          });
+                        }
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : "Local generation failed.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Optional local generation
+                  </button>
+                ) : null}
                 {summary?.items.map((item) => (
                   <article key={item.position} className="hit">
                     <LabelBadge label={item.label} />

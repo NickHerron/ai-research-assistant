@@ -65,14 +65,46 @@ def find_support(collection_id: int, claim_text: str, limit: int = 4) -> list[di
     return scored[:limit]
 
 
+def related_passages(collection_id: int, claim_text: str, limit: int = 3) -> list[dict]:
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.id AS chunk_id, c.document_id, c.text, c.char_start, c.char_end, c.page_number,
+                   d.title AS document_title, d.filename
+            FROM chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE c.collection_id = ?
+            """,
+            (collection_id,),
+        ).fetchall()
+    scored = []
+    claim_tokens = tokens(claim_text)
+    if not claim_tokens:
+        return []
+    for row in rows:
+        overlap = len(claim_tokens & tokens(row["text"])) / len(claim_tokens)
+        if overlap >= 0.35:
+            payload = row_to_dict(row) or {}
+            payload["score"] = round(overlap, 4)
+            payload["passage"] = payload.pop("text")
+            scored.append(payload)
+    scored.sort(key=lambda item: item["score"], reverse=True)
+    return scored[:limit]
+
+
 def label_claim_text(collection_id: int, claim_text: str, origin: str) -> dict:
     evidence = find_support(collection_id, claim_text)
     if evidence:
         label = LABEL_SOURCE
     elif origin == "local-generation":
-        # Partial overlap is still not source support. Generation stays labeled separately
-        # only when the caller has already marked the sentence as model-written and
-        # a later pass finds related but incomplete evidence.
+        related = related_passages(collection_id, claim_text)
+        if related:
+            return {
+                "text": claim_text,
+                "label": LABEL_MODEL,
+                "origin": origin,
+                "evidence": related,
+            }
         label = LABEL_UNSUPPORTED
     else:
         label = LABEL_UNSUPPORTED

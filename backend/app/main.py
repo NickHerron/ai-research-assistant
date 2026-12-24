@@ -23,8 +23,9 @@ from app.parsers import ParseError
 from app.research.claims import extract_collection_claims, list_claims
 from app.research.conflicts import find_conflicts, list_conflicts
 from app.research.labeling import store_checked_claim
+from app.research.generation import GenerationUnavailable, build_summary, generation_available
 from app.research.sources import list_sources, sync_sources_from_documents, upsert_source
-from app.research.summaries import build_extractive_summary, get_summary
+from app.research.summaries import get_summary
 from app.schemas import (
     ClaimCheckRequest,
     CollectionCreate,
@@ -68,6 +69,7 @@ def health() -> dict:
         "embedding_backend": settings.embedding_backend,
         "embedding_ready": embedding_status()["ready"],
         "embedding_status": embedding_status(),
+        "generation_available": generation_available(),
     }
 
 
@@ -214,12 +216,12 @@ def api_find_conflicts(collection_id: int) -> list[dict]:
 def api_create_summary(payload: SummaryRequest) -> dict:
     if get_collection(payload.collection_id) is None:
         raise HTTPException(status_code=404, detail="Collection not found.")
-    if payload.mode != "extractive":
-        raise HTTPException(
-            status_code=400,
-            detail="Only extractive summaries are available unless local generation is enabled.",
-        )
-    return build_extractive_summary(payload.collection_id, payload.query)
+    if payload.mode not in {"extractive", "local-generation"}:
+        raise HTTPException(status_code=400, detail="mode must be extractive or local-generation.")
+    try:
+        return build_summary(payload.collection_id, payload.query, payload.mode)
+    except GenerationUnavailable as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/api/summaries/{summary_id}")
