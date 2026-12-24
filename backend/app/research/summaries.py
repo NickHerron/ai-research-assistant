@@ -14,7 +14,7 @@ def _rank_sentences(query: str, hits: list[dict]) -> list[dict]:
     for hit in hits:
         for start, end, sentence in split_sentences(hit["text"]):
             key = sentence.lower()
-            if key in seen:
+            if key in seen or sentence.startswith("#") or "fictional sample" in key:
                 continue
             seen.add(key)
             overlap = len(query_tokens & tokens(sentence)) / max(len(query_tokens), 1)

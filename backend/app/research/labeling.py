@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import re
 
+from app.chunking import split_sentences
 from app.db import get_conn, row_to_dict
 from app.timeutil import utc_now
 
 TOKEN = re.compile(r"[a-z0-9]+(?:\.[0-9]+)?")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 SUPPORT_THRESHOLD = 0.72
+STOPWORDS = {
+    "the", "a", "an", "as", "at", "of", "in", "on", "to", "for", "and", "or",
+    "was", "were", "is", "are", "be", "by", "with", "from", "that", "this",
+}
 
 LABEL_SOURCE = "source-supported"
 LABEL_MODEL = "model interpretation"
@@ -26,6 +31,18 @@ def numbers(text: str) -> set[str]:
     return set(NUMBER.findall(text))
 
 
+def content_overlap(claim: str, passage: str) -> float:
+    claim_tokens = tokens(claim) - STOPWORDS
+    passage_tokens = tokens(passage) - STOPWORDS
+    if not claim_tokens or not passage_tokens:
+        return 0.0
+    claim_numbers = numbers(claim)
+    if claim_numbers and not (claim_numbers & numbers(passage)):
+        return 0.0
+    shared = claim_tokens & passage_tokens
+    return len(shared) / len(passage_tokens)
+
+
 def support_score(claim: str, passage: str) -> float:
     claim_norm = normalize(claim)
     passage_norm = normalize(passage)
@@ -39,6 +56,46 @@ def support_score(claim: str, passage: str) -> float:
     if claim_numbers and not claim_numbers <= numbers(passage):
         return overlap * 0.35
     return overlap
+
+
+def refine_passage_span(document_id: int, claim_text: str, fallback_start, fallback_end, fallback_passage: str) -> tuple:
+    with get_conn() as conn:
+        pages = conn.execute(
+            """
+            SELECT page_number, text, char_start, char_end
+            FROM document_pages WHERE document_id = ? ORDER BY page_number
+            """,
+            (document_id,),
+        ).fetchall()
+    full_text = ""
+    for index, page in enumerate(pages):
+        if index:
+            full_text += "\n\n"
+        full_text += page["text"]
+    needle = claim_text.strip()
+    found = full_text.find(needle)
+    if found >= 0:
+        page_number = None
+        for page in pages:
+            if page["char_start"] <= found < page["char_end"]:
+                page_number = page["page_number"]
+                break
+        return found, found + len(needle), needle, page_number
+    best = None
+    best_score = 0.0
+    for start, end, sentence in split_sentences(full_text):
+        score = max(support_score(claim_text, sentence), content_overlap(claim_text, sentence))
+        if score > best_score:
+            best_score = score
+            best = (start, end, sentence)
+    if best and best_score >= 0.45:
+        page_number = None
+        for page in pages:
+            if page["char_start"] <= best[0] < page["char_end"]:
+                page_number = page["page_number"]
+                break
+        return best[0], best[1], best[2], page_number
+    return fallback_start, fallback_end, fallback_passage, None
 
 
 def find_support(collection_id: int, claim_text: str, limit: int = 4) -> list[dict]:
@@ -59,7 +116,15 @@ def find_support(collection_id: int, claim_text: str, limit: int = 4) -> list[di
         if score >= SUPPORT_THRESHOLD:
             payload = row_to_dict(row) or {}
             payload["score"] = round(score, 4)
-            payload["passage"] = payload.pop("text")
+            passage = payload.pop("text")
+            start, end, refined, page_number = refine_passage_span(
+                payload["document_id"], claim_text, payload["char_start"], payload["char_end"], passage
+            )
+            payload["char_start"] = start
+            payload["char_end"] = end
+            payload["passage"] = refined
+            if page_number is not None:
+                payload["page_number"] = page_number
             scored.append(payload)
     scored.sort(key=lambda item: item["score"], reverse=True)
     return scored[:limit]
@@ -86,7 +151,15 @@ def related_passages(collection_id: int, claim_text: str, limit: int = 3) -> lis
         if overlap >= 0.35:
             payload = row_to_dict(row) or {}
             payload["score"] = round(overlap, 4)
-            payload["passage"] = payload.pop("text")
+            passage = payload.pop("text")
+            start, end, refined, page_number = refine_passage_span(
+                payload["document_id"], claim_text, payload["char_start"], payload["char_end"], passage
+            )
+            payload["char_start"] = start
+            payload["char_end"] = end
+            payload["passage"] = refined
+            if page_number is not None:
+                payload["page_number"] = page_number
             scored.append(payload)
     scored.sort(key=lambda item: item["score"], reverse=True)
     return scored[:limit]
@@ -112,7 +185,14 @@ def label_claim_text(collection_id: int, claim_text: str, origin: str) -> dict:
 
 
 def store_checked_claim(collection_id: int, claim_text: str, origin: str = "user-check") -> dict:
-    judged = label_claim_text(collection_id, claim_text.strip(), origin)
+    cleaned = claim_text.strip()
+    if origin == "user-check":
+        from app.research.claims import list_claims
+
+        for existing in list_claims(collection_id):
+            if existing["origin"] == "user-check" and existing["text"] == cleaned:
+                return existing
+    judged = label_claim_text(collection_id, cleaned, origin)
     best = judged["evidence"][0] if judged["evidence"] else None
     with get_conn() as conn:
         cursor = conn.execute(
@@ -156,6 +236,9 @@ def store_checked_claim(collection_id: int, claim_text: str, origin: str = "user
                     "supporting-passage",
                 ),
             )
-    from app.research.claims import list_claims
+    from app.research.claims import get_claim
 
-    return next(claim for claim in list_claims(collection_id) if claim["id"] == claim_id)
+    claim = get_claim(claim_id)
+    if claim is None:
+        raise RuntimeError("Stored claim could not be reloaded.")
+    return claim

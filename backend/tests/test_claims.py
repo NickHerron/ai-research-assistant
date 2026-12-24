@@ -28,3 +28,18 @@ def test_extracted_claims_store_source_spans(client: TestClient, tmp_path: Path)
     assert lead["evidence"][0]["char_start"] == lead["char_start"]
     text = client.get(f"/api/documents/{document['id']}/text").json()["full_text"]
     assert text[lead["char_start"] : lead["char_end"]] == lead["text"]
+    assert lead["char_end"] - lead["char_start"] == len(lead["text"])
+
+
+def test_pdf_claim_span_excludes_heading(client: TestClient, text_pdf: Path) -> None:
+    collection_id = client.post("/api/collections", json={"name": "PDF claims"}).json()["id"]
+    with text_pdf.open("rb") as handle:
+        document = client.post(
+            f"/api/collections/{collection_id}/documents",
+            files={"file": ("sample.pdf", handle, "application/pdf")},
+        ).json()
+    claims = client.post(f"/api/collections/{collection_id}/claims/extract").json()
+    lead = next(claim for claim in claims if "4.2 parts per billion" in claim["text"])
+    text = client.get(f"/api/documents/{document['id']}/text").json()["full_text"]
+    assert text[lead["char_start"] : lead["char_end"]] == lead["text"]
+    assert not lead["text"].startswith("#")

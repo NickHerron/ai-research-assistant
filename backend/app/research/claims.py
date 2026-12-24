@@ -12,14 +12,31 @@ CLAIM_HINT = re.compile(
 )
 
 
+def _clean_claim_sentence(full_text: str, start: int, end: int, sentence: str) -> tuple[int, int, str]:
+    if "\n" not in sentence:
+        return start, end, sentence
+    trailing = sentence.rsplit("\n", 1)[-1].strip()
+    if not trailing:
+        return start, end, sentence
+    new_start = full_text.find(trailing, start)
+    if new_start < 0:
+        return start, end, sentence
+    return new_start, new_start + len(trailing), trailing
+
+
 def _looks_like_claim(sentence: str) -> bool:
     if len(sentence) < 28:
         return False
     if sentence.endswith("?"):
         return False
-    if sentence.lower().startswith("this ") and "fictional" in sentence.lower():
+    lowered = sentence.lower()
+    if sentence.startswith("#") or lowered.startswith("##"):
         return False
-    return bool(CLAIM_HINT.search(sentence) or sentence[0].isupper())
+    if "fictional sample" in lowered or "official utility filing" in lowered:
+        return False
+    if "software demonstration" in lowered:
+        return False
+    return bool(CLAIM_HINT.search(sentence))
 
 
 def _chunk_for_offset(chunks: list[dict], offset: int) -> dict | None:
@@ -36,6 +53,34 @@ def _page_for_offset(pages: list[dict], offset: int) -> int | None:
     return pages[-1]["page_number"] if pages else None
 
 
+def get_claim(claim_id: int) -> dict | None:
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT cl.*, d.title AS document_title, d.filename
+            FROM claims cl
+            LEFT JOIN documents d ON d.id = cl.document_id
+            WHERE cl.id = ?
+            """,
+            (claim_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        claim = row_to_dict(row) or {}
+        evidence = conn.execute(
+            """
+            SELECT e.*, d.title AS document_title, d.filename
+            FROM claim_evidence e
+            JOIN documents d ON d.id = e.document_id
+            WHERE e.claim_id = ?
+            ORDER BY e.score DESC, e.id
+            """,
+            (claim_id,),
+        ).fetchall()
+        claim["evidence"] = [row_to_dict(item) for item in evidence]
+        return claim
+
+
 def list_claims(collection_id: int) -> list[dict]:
     with get_conn() as conn:
         rows = conn.execute(
@@ -49,8 +94,13 @@ def list_claims(collection_id: int) -> list[dict]:
             (collection_id,),
         ).fetchall()
         claims = []
+        seen: set[tuple] = set()
         for row in rows:
             claim = row_to_dict(row) or {}
+            key = (claim["origin"], claim["document_id"], claim["text"])
+            if key in seen:
+                continue
+            seen.add(key)
             evidence = conn.execute(
                 """
                 SELECT e.*, d.title AS document_title, d.filename
@@ -99,9 +149,15 @@ def extract_collection_claims(collection_id: int) -> list[dict]:
                 if index:
                     full_text += "\n\n"
                 full_text += page["text"]
+            seen_sentences: set[str] = set()
             for start, end, sentence in split_sentences(full_text):
+                start, end, sentence = _clean_claim_sentence(full_text, start, end, sentence)
                 if not _looks_like_claim(sentence):
                     continue
+                key = sentence.lower()
+                if key in seen_sentences:
+                    continue
+                seen_sentences.add(key)
                 chunk = _chunk_for_offset(chunks, start)
                 page_number = _page_for_offset(pages, start)
                 cursor = conn.execute(

@@ -39,6 +39,7 @@ def test_copied_claim_is_source_supported(client: TestClient, tmp_path: Path) ->
     assert claim["evidence"]
     assert "4.2 parts per billion" in claim["evidence"][0]["passage"]
     assert claim["evidence"][0]["filename"] == "city.md"
+    assert claim["char_end"] - claim["char_start"] == len(claim["text"])
 
 
 def test_absent_claim_stays_unsupported(client: TestClient, tmp_path: Path) -> None:

@@ -9,18 +9,33 @@ from app.timeutil import utc_now
 TOPICS = {
     "lead concentration": re.compile(r"\blead\b", re.IGNORECASE),
     "turbidity": re.compile(r"\bturbidity\b|\bntu\b", re.IGNORECASE),
-    "monitoring sites": re.compile(r"\bmonitoring sites\b|\bsites\b", re.IGNORECASE),
+    "monitoring sites": re.compile(r"\bmonitoring sites\b", re.IGNORECASE),
     "filtration upgrade": re.compile(r"\bfiltration upgrade\b|\bcommission", re.IGNORECASE),
 }
-NUMBER = re.compile(r"\d+(?:\.\d+)?")
+UNIT_NUMBER = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(?:parts per billion|ppb|ntu|percent|monitoring sites)",
+    re.IGNORECASE,
+)
+PLAIN_NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
+YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+ORDINAL = re.compile(r"\b\d+(?:st|nd|rd|th)\b", re.IGNORECASE)
 MONTH = re.compile(
     r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b",
     re.IGNORECASE,
 )
 
 
-def _signature(text: str) -> tuple[frozenset[str], frozenset[str]]:
-    return frozenset(NUMBER.findall(text)), frozenset(month.lower() for month in MONTH.findall(text))
+def _figures(text: str) -> frozenset[str]:
+    unit_values = UNIT_NUMBER.findall(text)
+    if unit_values:
+        return frozenset(unit_values)
+    cleaned = ORDINAL.sub(" ", text)
+    cleaned = YEAR.sub(" ", cleaned)
+    return frozenset(PLAIN_NUMBER.findall(cleaned))
+
+
+def _months(text: str) -> frozenset[str]:
+    return frozenset(month.lower() for month in MONTH.findall(text))
 
 
 def list_conflicts(collection_id: int) -> list[dict]:
@@ -40,31 +55,53 @@ def list_conflicts(collection_id: int) -> list[dict]:
 
 
 def find_conflicts(collection_id: int) -> list[dict]:
-    claims = list_claims(collection_id)
+    claims = [claim for claim in list_claims(collection_id) if claim["origin"] == "extracted"]
     if not claims:
-        claims = extract_collection_claims(collection_id)
-    extracted = [claim for claim in claims if claim["origin"] == "extracted"]
+        claims = [
+            claim
+            for claim in extract_collection_claims(collection_id)
+            if claim["origin"] == "extracted"
+        ]
+    seen: set[tuple[str, int, int]] = set()
     with get_conn() as conn:
         conn.execute("DELETE FROM conflicts WHERE collection_id = ?", (collection_id,))
         for topic, pattern in TOPICS.items():
-            related = [claim for claim in extracted if pattern.search(claim["text"])]
+            related = [claim for claim in claims if pattern.search(claim["text"])]
             for index, left in enumerate(related):
-                left_numbers, left_months = _signature(left["text"])
                 for right in related[index + 1 :]:
                     if left["document_id"] == right["document_id"]:
                         continue
-                    right_numbers, right_months = _signature(right["text"])
+                    left_figures, right_figures = _figures(left["text"]), _figures(right["text"])
+                    left_months, right_months = _months(left["text"]), _months(right["text"])
+                    if topic == "filtration upgrade" and left_months and right_months:
+                        left_figures = frozenset()
+                        right_figures = frozenset()
+                    key = (
+                        topic,
+                        tuple(sorted(left_figures | left_months)),
+                        tuple(sorted(right_figures | right_months)),
+                    )
+                    if key in seen or (
+                        topic,
+                        key[2],
+                        key[1],
+                    ) in seen:
+                        continue
                     reasons = []
-                    if left_numbers and right_numbers and left_numbers != right_numbers:
+                    if left_figures and right_figures and left_figures != right_figures:
                         reasons.append(
-                            f"Different figures: {', '.join(sorted(left_numbers))} versus {', '.join(sorted(right_numbers))}."
+                            "Different figures: "
+                            f"{', '.join(sorted(left_figures))} versus {', '.join(sorted(right_figures))}."
                         )
                     if left_months and right_months and left_months != right_months:
                         reasons.append(
-                            f"Different dates: {', '.join(sorted(left_months))} versus {', '.join(sorted(right_months))}."
+                            "Different dates: "
+                            f"{', '.join(sorted(left_months))} versus {', '.join(sorted(right_months))}."
                         )
                     if not reasons:
                         continue
+                    seen.add(key)
+                    seen.add((topic, key[2], key[1]))
                     conn.execute(
                         """
                         INSERT INTO conflicts (

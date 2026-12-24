@@ -135,7 +135,16 @@ export default function App() {
     setError(null);
     try {
       const rows = extract ? await api.extractClaims(activeId) : await api.claims(activeId);
-      setClaims(rows);
+      const visible = rows.filter((claim) => claim.origin === "extracted" || claim.origin === "user-check");
+      const seen = new Set<string>();
+      setClaims(
+        visible.filter((claim) => {
+          const key = `${claim.document_id ?? "none"}:${claim.text}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        }),
+      );
       setView("claims");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load claims.");
@@ -502,7 +511,8 @@ export default function App() {
                       <header>
                         <strong>{hit.document_title}</strong>
                         <span>
-                          {hit.filename} · page {hit.page_number ?? "—"} · {hit.path} · score {hit.score}
+                          {hit.filename} · page {hit.page_number ?? "—"} · {hit.path} · score{" "}
+                          {hit.score.toFixed(3)}
                         </span>
                       </header>
                       <p dangerouslySetInnerHTML={{ __html: hit.highlighted }} />

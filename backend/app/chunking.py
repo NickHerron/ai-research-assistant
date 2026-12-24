@@ -27,7 +27,7 @@ def split_sentences(text: str) -> list[tuple[int, int, str]]:
     if not text.strip():
         return spans
     cursor = 0
-    for block in re.split(r"\n{2,}", text):
+    for block in re.split(r"\n+", text):
         block_start = text.find(block, cursor)
         if block_start < 0:
             block_start = cursor
