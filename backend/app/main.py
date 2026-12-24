@@ -23,6 +23,7 @@ from app.parsers import ParseError
 from app.research.claims import extract_collection_claims, list_claims
 from app.research.conflicts import find_conflicts, list_conflicts
 from app.research.labeling import store_checked_claim
+from app.research.evaluation import run_evaluation
 from app.research.generation import GenerationUnavailable, build_summary, generation_available
 from app.research.sources import list_sources, sync_sources_from_documents, upsert_source
 from app.research.summaries import get_summary
@@ -244,3 +245,8 @@ def api_create_source(payload: SourceCreate) -> dict:
     if get_collection(payload.collection_id) is None:
         raise HTTPException(status_code=404, detail="Collection not found.")
     return upsert_source(payload.model_dump())
+
+
+@app.post("/api/evaluation/run")
+def api_run_evaluation() -> dict:
+    return run_evaluation()

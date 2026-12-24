@@ -73,4 +73,12 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  evaluate: () =>
+    request<{
+      passed: number;
+      total: number;
+      ok: boolean;
+      note: string;
+      results: { id: string; kind: string; passed: boolean; detail: string }[];
+    }>("/api/evaluation/run", { method: "POST" }),
 };

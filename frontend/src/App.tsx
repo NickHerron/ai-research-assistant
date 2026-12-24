@@ -14,7 +14,7 @@ import type {
   SummaryItem,
 } from "./types";
 
-type View = "desk" | "inspect" | "search" | "claims" | "conflicts" | "summary" | "sources";
+type View = "desk" | "inspect" | "search" | "claims" | "conflicts" | "summary" | "sources" | "evaluation";
 
 function LabelBadge({ label }: { label: Claim["label"] }) {
   return <span className={`label label-${label.replace(" ", "-")}`}>{label}</span>;
@@ -41,6 +41,13 @@ export default function App() {
   const [claimDraft, setClaimDraft] = useState(
     "Lake Meridian water is certified organic and approved for unrestricted swimming.",
   );
+  const [evaluation, setEvaluation] = useState<{
+    passed: number;
+    total: number;
+    ok: boolean;
+    note: string;
+    results: { id: string; kind: string; passed: boolean; detail: string }[];
+  } | null>(null);
   const [drawer, setDrawer] = useState<{
     title: string;
     label: Claim["label"];
@@ -212,6 +219,21 @@ export default function App() {
     setView("sources");
   }
 
+  async function runEvaluation() {
+    setBusy(true);
+    setError(null);
+    try {
+      const report = await api.evaluate();
+      setEvaluation(report);
+      await refreshCollections();
+      setView("evaluation");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Evaluation failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openEvidence(item: SummaryItem | Claim) {
     setDrawer({ title: item.text, label: item.label, evidence: item.evidence });
   }
@@ -319,6 +341,9 @@ export default function App() {
               </button>
               <button className={view === "sources" ? "active" : ""} onClick={() => loadSources()}>
                 Sources
+              </button>
+              <button className={view === "evaluation" ? "active" : ""} onClick={() => runEvaluation()}>
+                Evaluation
               </button>
             </div>
 
@@ -538,6 +563,38 @@ export default function App() {
                     <button onClick={() => openEvidence(item)}>Inspect evidence</button>
                   </article>
                 ))}
+              </section>
+            ) : null}
+
+            {view === "evaluation" ? (
+              <section>
+                {evaluation ? (
+                  <>
+                    <p>
+                      {evaluation.passed}/{evaluation.total} checks passed. {evaluation.note}
+                    </p>
+                    <table className="claim-table">
+                      <thead>
+                        <tr>
+                          <th>Check</th>
+                          <th>Kind</th>
+                          <th>Result</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {evaluation.results.map((item) => (
+                          <tr key={item.id}>
+                            <td>{item.id}</td>
+                            <td>{item.kind}</td>
+                            <td>{item.passed ? "pass" : `fail: ${item.detail}`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                ) : (
+                  <p className="empty">Run the fixed-corpus evaluation to check known answers and conflicts.</p>
+                )}
               </section>
             ) : null}
 

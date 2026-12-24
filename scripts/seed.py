@@ -22,15 +22,27 @@ def main() -> None:
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     init_db()
     existing = [item for item in list_collections() if item["name"] == COLLECTION_NAME]
+    if existing and existing[0].get("document_count"):
+        print(f"Collection already seeded: {COLLECTION_NAME}")
+        return
     collection = existing[0] if existing else create_collection(
         COLLECTION_NAME,
         "Fictional CC0 sample corpus with known lead figures and a filtration-date conflict.",
     )
-    files = sorted(
-        path
-        for path in CORPUS.iterdir()
-        if path.suffix.lower() in {".md", ".txt", ".pdf", ".docx", ".html"}
-    )
+    preferred = [
+        "city-annual-report-2024.pdf",
+        "independent-lab-memo.pdf",
+        "council-briefing.md",
+        "contractor-operations-note.txt",
+        "utility-maintenance-log.md",
+        "sampling-methods-note.md",
+        "scanned-field-sheet.pdf",
+    ]
+    files = [CORPUS / name for name in preferred if (CORPUS / name).exists()]
+    if not files:
+        files = sorted(
+            path for path in CORPUS.iterdir() if path.suffix.lower() in {".md", ".txt", ".pdf"}
+        )
     for path in files:
         ingest_document(collection["id"], path.name, path)
         print(f"Imported {path.name}")
