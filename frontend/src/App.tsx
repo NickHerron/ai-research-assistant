@@ -1,8 +1,20 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import type { Claim, Collection, DocumentText, Health, ResearchDocument, SearchHit } from "./types";
+import type {
+  Claim,
+  Collection,
+  Conflict,
+  DocumentText,
+  Health,
+  ResearchDocument,
+  SearchHit,
+} from "./types";
 
-type View = "desk" | "inspect" | "search" | "claims";
+type View = "desk" | "inspect" | "search" | "claims" | "conflicts";
+
+function LabelBadge({ label }: { label: Claim["label"] }) {
+  return <span className={`label label-${label.replace(" ", "-")}`}>{label}</span>;
+}
 
 export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
@@ -19,6 +31,10 @@ export default function App() {
   const [mode, setMode] = useState("hybrid");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [claimDraft, setClaimDraft] = useState(
+    "Lake Meridian water is certified organic and approved for unrestricted swimming.",
+  );
 
   const active = useMemo(
     () => collections.find((item) => item.id === activeId) ?? null,
@@ -104,6 +120,35 @@ export default function App() {
       setView("claims");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load claims.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onCheckClaim(event: FormEvent) {
+    event.preventDefault();
+    if (!activeId || !claimDraft.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.checkClaim(activeId, claimDraft.trim());
+      setClaims(await api.claims(activeId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not check claim.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadConflicts() {
+    if (!activeId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setConflicts(await api.findConflicts(activeId));
+      setView("conflicts");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not find conflicts.");
     } finally {
       setBusy(false);
     }
@@ -220,6 +265,9 @@ export default function App() {
               <button className={view === "claims" ? "active" : ""} onClick={() => loadClaims(false)}>
                 Claims
               </button>
+              <button className={view === "conflicts" ? "active" : ""} onClick={() => loadConflicts()}>
+                Conflicts
+              </button>
             </div>
 
             {view === "desk" ? (
@@ -270,8 +318,21 @@ export default function App() {
                   <button onClick={() => loadClaims(true)} disabled={busy}>
                     Extract claims from sources
                   </button>
-                  <p>Each extracted claim stores the document, page, and character span it came from.</p>
+                  <p>
+                    Labels distinguish source-supported passages from unsupported statements. Matched
+                    text is not treated as verified information.
+                  </p>
                 </div>
+                <form className="search-form" onSubmit={onCheckClaim}>
+                  <input
+                    value={claimDraft}
+                    onChange={(event) => setClaimDraft(event.target.value)}
+                    placeholder="Check a claim against this collection"
+                  />
+                  <button type="submit" disabled={busy}>
+                    Check claim
+                  </button>
+                </form>
                 {claims.length === 0 ? (
                   <p className="empty">Extract claims to build a source-linked table.</p>
                 ) : (
@@ -279,6 +340,7 @@ export default function App() {
                     <thead>
                       <tr>
                         <th>Claim</th>
+                        <th>Label</th>
                         <th>Source</th>
                         <th>Span</th>
                       </tr>
@@ -288,7 +350,10 @@ export default function App() {
                         <tr key={claim.id}>
                           <td>{claim.text}</td>
                           <td>
-                            {claim.evidence[0]?.filename ?? "—"}
+                            <LabelBadge label={claim.label} />
+                          </td>
+                          <td>
+                            {claim.evidence[0]?.filename ?? "No supporting passage"}
                             <br />
                             page {claim.page_number ?? "—"}
                           </td>
@@ -299,6 +364,27 @@ export default function App() {
                       ))}
                     </tbody>
                   </table>
+                )}
+              </section>
+            ) : view === "conflicts" ? (
+              <section>
+                {conflicts.length === 0 ? (
+                  <p className="empty">No conflicting figures or dates were found in the extracted claims.</p>
+                ) : (
+                  conflicts.map((conflict) => (
+                    <article key={conflict.id} className="hit">
+                      <header>
+                        <strong>{conflict.topic}</strong>
+                        <span>{conflict.reason}</span>
+                      </header>
+                      <p>
+                        <LabelBadge label={conflict.claim_a.label} /> {conflict.claim_a.text}
+                      </p>
+                      <p>
+                        <LabelBadge label={conflict.claim_b.label} /> {conflict.claim_b.text}
+                      </p>
+                    </article>
+                  ))
                 )}
               </section>
             ) : view === "search" ? (

@@ -20,8 +20,10 @@ from app.config import settings
 from app.db import init_db
 from app.ingest import ingest_document
 from app.parsers import ParseError
-from app.schemas import CollectionCreate, CollectionUpdate, SearchRequest
 from app.research.claims import extract_collection_claims, list_claims
+from app.research.conflicts import find_conflicts, list_conflicts
+from app.research.labeling import store_checked_claim
+from app.schemas import ClaimCheckRequest, CollectionCreate, CollectionUpdate, SearchRequest
 from app.search.embeddings import embed_missing_chunks, embedding_status
 from app.search.engine import search_collection
 
@@ -176,3 +178,24 @@ def api_extract_claims(collection_id: int) -> list[dict]:
     if get_collection(collection_id) is None:
         raise HTTPException(status_code=404, detail="Collection not found.")
     return extract_collection_claims(collection_id)
+
+
+@app.post("/api/claims/check")
+def api_check_claim(payload: ClaimCheckRequest) -> dict:
+    if get_collection(payload.collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return store_checked_claim(payload.collection_id, payload.text)
+
+
+@app.get("/api/collections/{collection_id}/conflicts")
+def api_list_conflicts(collection_id: int) -> list[dict]:
+    if get_collection(collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return list_conflicts(collection_id)
+
+
+@app.post("/api/collections/{collection_id}/conflicts/find")
+def api_find_conflicts(collection_id: int) -> list[dict]:
+    if get_collection(collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return find_conflicts(collection_id)

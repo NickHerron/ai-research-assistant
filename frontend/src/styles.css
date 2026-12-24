@@ -286,6 +286,30 @@ mark {
   font-family: "Source Serif 4", Georgia, serif;
 }
 
+.label {
+  display: inline-block;
+  border: 1px solid var(--rule);
+  padding: 2px 8px;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.label-source-supported {
+  background: #dce8d8;
+  color: var(--ok);
+}
+
+.label-model-interpretation {
+  background: #efe3c4;
+  color: #6d4b12;
+}
+
+.label-unsupported {
+  background: #f0d6d0;
+  color: var(--error);
+}
+
 @media (max-width: 860px) {
   .shell {
     grid-template-columns: 1fr;
