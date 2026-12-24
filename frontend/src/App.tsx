@@ -1,16 +1,20 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "./api";
 import type {
   Claim,
   Collection,
   Conflict,
   DocumentText,
+  Evidence,
   Health,
   ResearchDocument,
   SearchHit,
+  SourceRef,
+  Summary,
+  SummaryItem,
 } from "./types";
 
-type View = "desk" | "inspect" | "search" | "claims" | "conflicts";
+type View = "desk" | "inspect" | "search" | "claims" | "conflicts" | "summary" | "sources";
 
 function LabelBadge({ label }: { label: Claim["label"] }) {
   return <span className={`label label-${label.replace(" ", "-")}`}>{label}</span>;
@@ -32,9 +36,16 @@ export default function App() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [sources, setSources] = useState<SourceRef[]>([]);
   const [claimDraft, setClaimDraft] = useState(
     "Lake Meridian water is certified organic and approved for unrestricted swimming.",
   );
+  const [drawer, setDrawer] = useState<{
+    title: string;
+    label: Claim["label"];
+    evidence: Evidence[];
+  } | null>(null);
 
   const active = useMemo(
     () => collections.find((item) => item.id === activeId) ?? null,
@@ -81,6 +92,7 @@ export default function App() {
   async function onSelectCollection(id: number) {
     setActiveId(id);
     setSelectedDoc(null);
+    setDrawer(null);
     setView("desk");
     const detail = await api.collection(id);
     setDocuments(detail.documents);
@@ -131,8 +143,9 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      await api.checkClaim(activeId, claimDraft.trim());
+      const checked = await api.checkClaim(activeId, claimDraft.trim());
       setClaims(await api.claims(activeId));
+      setDrawer({ title: checked.text, label: checked.label, evidence: checked.evidence });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not check claim.");
     } finally {
@@ -170,8 +183,41 @@ export default function App() {
     }
   }
 
+  async function onSummarize(event: FormEvent) {
+    event.preventDefault();
+    if (!activeId || !query.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.summarize(activeId, query.trim(), "extractive");
+      setSummary(result);
+      setView("summary");
+      if (result.items[0]) {
+        setDrawer({
+          title: result.items[0].text,
+          label: result.items[0].label,
+          evidence: result.items[0].evidence,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not build summary.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadSources() {
+    if (!activeId) return;
+    setSources(await api.sources(activeId));
+    setView("sources");
+  }
+
+  function openEvidence(item: SummaryItem | Claim) {
+    setDrawer({ title: item.text, label: item.label, evidence: item.evidence });
+  }
+
   return (
-    <div className="shell">
+    <div className={drawer ? "shell with-drawer" : "shell"}>
       <aside className="rail">
         <div className="brand">
           <p className="eyebrow">Local research desk</p>
@@ -268,6 +314,12 @@ export default function App() {
               <button className={view === "conflicts" ? "active" : ""} onClick={() => loadConflicts()}>
                 Conflicts
               </button>
+              <button className={view === "summary" ? "active" : ""} onClick={() => setView("summary")}>
+                Summary
+              </button>
+              <button className={view === "sources" ? "active" : ""} onClick={() => loadSources()}>
+                Sources
+              </button>
             </div>
 
             {view === "desk" ? (
@@ -292,7 +344,9 @@ export default function App() {
                   ))
                 )}
               </section>
-            ) : selectedDoc ? (
+            ) : null}
+
+            {view === "inspect" && selectedDoc ? (
               <section className="inspector">
                 <div className="inspector-meta">
                   <h3>{selectedDoc.document.title}</h3>
@@ -312,7 +366,9 @@ export default function App() {
                   </article>
                 ))}
               </section>
-            ) : view === "claims" ? (
+            ) : null}
+
+            {view === "claims" ? (
               <section>
                 <div className="toolbar">
                   <button onClick={() => loadClaims(true)} disabled={busy}>
@@ -348,7 +404,11 @@ export default function App() {
                     <tbody>
                       {claims.map((claim) => (
                         <tr key={claim.id}>
-                          <td>{claim.text}</td>
+                          <td>
+                            <button className="linkish" onClick={() => openEvidence(claim)}>
+                              {claim.text}
+                            </button>
+                          </td>
                           <td>
                             <LabelBadge label={claim.label} />
                           </td>
@@ -366,7 +426,9 @@ export default function App() {
                   </table>
                 )}
               </section>
-            ) : view === "conflicts" ? (
+            ) : null}
+
+            {view === "conflicts" ? (
               <section>
                 {conflicts.length === 0 ? (
                   <p className="empty">No conflicting figures or dates were found in the extracted claims.</p>
@@ -383,11 +445,14 @@ export default function App() {
                       <p>
                         <LabelBadge label={conflict.claim_b.label} /> {conflict.claim_b.text}
                       </p>
+                      <button onClick={() => openEvidence(conflict.claim_a)}>Inspect first passage</button>
                     </article>
                   ))
                 )}
               </section>
-            ) : view === "search" ? (
+            ) : null}
+
+            {view === "search" ? (
               <section className="search-panel">
                 <form className="search-form" onSubmit={onSearch}>
                   <input
@@ -421,12 +486,92 @@ export default function App() {
                   ))
                 )}
               </section>
-            ) : (
-              <p className="empty">Select a document to inspect its extracted text.</p>
-            )}
+            ) : null}
+
+            {view === "summary" ? (
+              <section>
+                <form className="search-form" onSubmit={onSummarize}>
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Summarize retrieved passages"
+                  />
+                  <button type="submit" disabled={busy}>
+                    Build extractive summary
+                  </button>
+                </form>
+                <p className="empty">
+                  Default summaries copy retrieved sentences. They do not rewrite unsupported claims
+                  into confident prose.
+                </p>
+                {summary?.items.map((item) => (
+                  <article key={item.position} className="hit">
+                    <LabelBadge label={item.label} />
+                    <p>{item.text}</p>
+                    <button onClick={() => openEvidence(item)}>Inspect evidence</button>
+                  </article>
+                ))}
+              </section>
+            ) : null}
+
+            {view === "sources" ? (
+              <section>
+                {sources.length === 0 ? (
+                  <p className="empty">Sources appear after documents are imported.</p>
+                ) : (
+                  <table className="claim-table">
+                    <thead>
+                      <tr>
+                        <th>Key</th>
+                        <th>Title</th>
+                        <th>Year</th>
+                        <th>Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sources.map((source) => (
+                        <tr key={source.id}>
+                          <td>{source.citation_key}</td>
+                          <td>{source.title}</td>
+                          <td>{source.year}</td>
+                          <td>{source.notes}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+            ) : null}
           </>
         )}
       </main>
+
+      {drawer ? (
+        <aside className="drawer" aria-label="Evidence drawer">
+          <header>
+            <p className="eyebrow">Evidence</p>
+            <button className="linkish" onClick={() => setDrawer(null)}>
+              Close
+            </button>
+          </header>
+          <LabelBadge label={drawer.label} />
+          <p className="drawer-claim">{drawer.title}</p>
+          {drawer.evidence.length === 0 ? (
+            <p className="warn">No supporting passage was found. This conclusion stays unsupported.</p>
+          ) : (
+            drawer.evidence.map((item, index) => (
+              <article key={`${item.document_id}-${index}`} className="page">
+                <header>
+                  {item.filename ?? item.document_title} · page {item.page_number ?? "—"} · characters{" "}
+                  {item.char_start ?? "—"}–{item.char_end ?? "—"}
+                </header>
+                <pre>{item.passage}</pre>
+                <button onClick={() => openDocument(item.document_id)}>Open source document</button>
+              </article>
+            ))
+          )}
+        </aside>
+      ) : null}
     </div>
   );
 }

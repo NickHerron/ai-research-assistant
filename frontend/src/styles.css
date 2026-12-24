@@ -43,6 +43,10 @@ select {
   min-height: 100vh;
 }
 
+.shell.with-drawer {
+  grid-template-columns: 300px 1fr 340px;
+}
+
 .rail {
   background: var(--rail);
   color: var(--rail-text);
@@ -310,8 +314,36 @@ mark {
   color: var(--error);
 }
 
+.linkish {
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  text-align: left;
+}
+
+.drawer {
+  background: #efe6d4;
+  border-left: 1px solid var(--rule);
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drawer header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.drawer-claim {
+  font-family: "Source Serif 4", Georgia, serif;
+  line-height: 1.5;
+}
+
 @media (max-width: 860px) {
-  .shell {
+  .shell,
+  .shell.with-drawer {
     grid-template-columns: 1fr;
   }
 

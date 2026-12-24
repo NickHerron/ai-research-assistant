@@ -23,7 +23,16 @@ from app.parsers import ParseError
 from app.research.claims import extract_collection_claims, list_claims
 from app.research.conflicts import find_conflicts, list_conflicts
 from app.research.labeling import store_checked_claim
-from app.schemas import ClaimCheckRequest, CollectionCreate, CollectionUpdate, SearchRequest
+from app.research.sources import list_sources, sync_sources_from_documents, upsert_source
+from app.research.summaries import build_extractive_summary, get_summary
+from app.schemas import (
+    ClaimCheckRequest,
+    CollectionCreate,
+    CollectionUpdate,
+    SearchRequest,
+    SourceCreate,
+    SummaryRequest,
+)
 from app.search.embeddings import embed_missing_chunks, embedding_status
 from app.search.engine import search_collection
 
@@ -199,3 +208,37 @@ def api_find_conflicts(collection_id: int) -> list[dict]:
     if get_collection(collection_id) is None:
         raise HTTPException(status_code=404, detail="Collection not found.")
     return find_conflicts(collection_id)
+
+
+@app.post("/api/summaries")
+def api_create_summary(payload: SummaryRequest) -> dict:
+    if get_collection(payload.collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    if payload.mode != "extractive":
+        raise HTTPException(
+            status_code=400,
+            detail="Only extractive summaries are available unless local generation is enabled.",
+        )
+    return build_extractive_summary(payload.collection_id, payload.query)
+
+
+@app.get("/api/summaries/{summary_id}")
+def api_get_summary(summary_id: int) -> dict:
+    summary = get_summary(summary_id)
+    if summary is None:
+        raise HTTPException(status_code=404, detail="Summary not found.")
+    return summary
+
+
+@app.get("/api/collections/{collection_id}/sources")
+def api_list_sources(collection_id: int) -> list[dict]:
+    if get_collection(collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return sync_sources_from_documents(collection_id)
+
+
+@app.post("/api/sources")
+def api_create_source(payload: SourceCreate) -> dict:
+    if get_collection(payload.collection_id) is None:
+        raise HTTPException(status_code=404, detail="Collection not found.")
+    return upsert_source(payload.model_dump())
